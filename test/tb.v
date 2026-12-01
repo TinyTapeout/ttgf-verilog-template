@@ -28,7 +28,7 @@ module tb ();
 `endif
 
   // Replace tt_um_piolite with your module name:
-  tt_um_ducttaperobotics_piolite (
+  tt_um_ducttaperobotics_piolite user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
