@@ -162,18 +162,28 @@ module piolite #(
     endcase
   wire take = done & is_jmp & cond;
 
-  // Data registers: no reset needed, each is written before it is read.
+  // Data registers. Functionally each is written before it is read, but at power-up
+  // they hold X, and in gate-level simulation that X propagates into pc/cfg/pins and
+  // out through uio_out/uio_oe (and through hold to uo_out). Reset them to a known
+  // value so the outputs are defined from the first clock.
   always @(posedge clk) begin
-    if (do_ld) osr <= fifo_q;
-    else if (do_out) osr <= lsb ? {1'b0, osr[7:1]} : {osr[6:0], 1'b0};
+    if (!rst_n) begin
+      osr  <= 8'd0;
+      isr  <= 8'd0;
+      hold <= 8'd0;
+      x    <= 4'd0;
+    end else begin
+      if (do_ld) osr <= fifo_q;
+      else if (do_out) osr <= lsb ? {1'b0, osr[7:1]} : {osr[6:0], 1'b0};
 
-    if (do_in) isr <= isr_n;
-    if (take_rx) hold <= do_in ? isr_n : isr;
+      if (do_in) isr <= isr_n;
+      if (take_rx) hold <= do_in ? isr_n : isr;
 
-    if (done) begin
-      if (is_setx) x <= op[3:0];
-      else if (is_outx) x <= {3'b0, obit};
-      else if (is_jmp & (op[5:4] == 2'd2)) x <= x - 4'd1;
+      if (done) begin
+        if (is_setx) x <= op[3:0];
+        else if (is_outx) x <= {3'b0, obit};
+        else if (is_jmp & (op[5:4] == 2'd2)) x <= x - 4'd1;
+      end
     end
   end
 

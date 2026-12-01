@@ -1,0 +1,26 @@
+# Local gate-level simulation (rootless): post-synthesis gf180mcuD netlist.
+# Mirrors the CI GL flow but omits USE_POWER_PINS/GL_TEST, since the yosys
+# netlist carries no power pins and they are irrelevant to X-propagation.
+#
+#   make -f Makefile.gl            # build netlist is expected at ./gate_level_netlist.v
+#
+SIM ?= icarus
+TOPLEVEL_LANG ?= verilog
+PDK_ROOT ?= /home/petri/pdk
+SRC_DIR = $(PWD)/../src
+SIM_BUILD = sim_build/gl_local
+
+COMPILE_ARGS += -DFUNCTIONAL
+COMPILE_ARGS += -DSIM
+COMPILE_ARGS += -DUNIT_DELAY=\#1
+COMPILE_ARGS += -I$(SRC_DIR)
+
+VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/primitives.v
+VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v
+VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+VERILOG_SOURCES += $(PWD)/tb.v
+
+TOPLEVEL = tb
+COCOTB_TEST_MODULES = test
+
+include $(shell cocotb-config --makefiles)/Makefile.sim

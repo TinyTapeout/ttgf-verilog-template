@@ -213,6 +213,7 @@ class PioliteModel:
             n_pc, n_dly, n_ocnt, n_icnt = 0, 0, 8, 0
             n_pins, n_cfg = 0b11, 0
             n_wp, n_rp, n_taken, n_rxv, n_ovr = 0, 0, 0, 0, 0
+            n_x, n_osr, n_isr, n_hold = 0, 0, 0, 0
 
         # commit (the clock edge)
         if mem_next:

@@ -51,7 +51,7 @@ module piolite_fpga #(
       .pin1      (pin1)
   );
 
-  tt_um_piolite chip (
+  tt_um_ducttaperobotics_piolite chip (
       .ui_in  (bus),
       .uo_out (uo_out),
       .uio_in ({run, 2'b00, mode, wr, pin1, pin0}),
