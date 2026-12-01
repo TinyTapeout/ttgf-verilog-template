@@ -1,42 +1,61 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# piolite: a programmable protocol engine for Tiny Tapeout
 
-- [Read the documentation for project](docs/info.md)
+One small state machine, in the style of the RP2040/RP2350 PIO block, that runs an
+8-instruction program loaded from outside. The same chip can be a UART transmitter, a UART
+receiver, a WS2812 LED driver, an SPI transmitter or an I2C master.
+
+- [Datasheet: instruction set, host interface, pinout](docs/info.md)
+- [Writing programs: the assembly language](programs/README.md)
+
+## Try it
+
+### 1. Python simulator (needs only Python 3)
+
+    python3 tools/pysim.py programs/blink.asm
+    python3 tools/pysim.py programs/uart_tx.asm --text Hi
+    python3 tools/pysim.py programs/uart_rx.asm --uart-in 0x55 0xA3
+    python3 tools/pysim.py programs/ws2812.asm --tx 0xFF 0x00 0x80 --clocks 320
+
+It prints the assembled program and draws the two pins, one character per clock.
+Add `--vcd out.vcd` to get a waveform file.
+
+### 2. The real Verilog in a simulator (Icarus Verilog + cocotb)
+
+    cd test
+    pip install -r requirements.txt
+    make -B                                  # all tests
+
+    make -B COCOTB_TEST_MODULES=play PROGRAM=../programs/uart_tx.asm TEXT=Hi
+
+The second form runs any program and prints the same picture as the Python simulator,
+this time from the Verilog. Every signal is also saved to `test/tb.fst` (open it with
+Surfer or GTKWave). The tests run the Python model next to the Verilog and compare the
+two on every clock.
+
+Opening the repository in a GitHub Codespace gives you these tools already installed.
+
+### 3. On an FPGA
+
+See [fpga/README.md](fpga/README.md) for the Digilent Cmod A7.
+
+### 4. On GitHub
+
+Every push runs three workflows: `test` (the tests above), `gds` (builds the chip layout,
+then reruns the tests on the result) and `docs`.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/project.v`, `src/piolite.v` | The chip |
+| `programs/` | Demo programs in assembly |
+| `tools/` | Assembler, Python model, host driver, Python simulator |
+| `test/` | cocotb tests and the playground |
+| `fpga/` | Cmod A7 harness, serial bridge and PC-side driver |
 
 ## What is Tiny Tapeout?
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
-
-To learn more and get started, visit https://tinytapeout.com.
-
-## Set up your Verilog project
-
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
-
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+Tiny Tapeout is an educational project that makes it easier and cheaper to get digital
+and analog designs manufactured on a real chip. See https://tinytapeout.com.

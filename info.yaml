@@ -1,56 +1,57 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "piolite: programmable protocol engine (UART, WS2812, I2C)"      # Project title
+  author:       "Erik Fast & Petri Fast"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
+  description:  "A one-state-machine PIO-style sequencer with an 8-instruction program loaded from outside; runs UART TX/RX, WS2812 or an I2C master"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     50000000   # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
   tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_ducttaperobotics_piolite"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
+    - "piolite.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "HOST_D0"
+  ui[1]: "HOST_D1"
+  ui[2]: "HOST_D2"
+  ui[3]: "HOST_D3"
+  ui[4]: "HOST_D4"
+  ui[5]: "HOST_D5"
+  ui[6]: "HOST_D6"
+  ui[7]: "HOST_D7"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "RX_D0 / PC0"
+  uo[1]: "RX_D1 / PC1"
+  uo[2]: "RX_D2 / PC2"
+  uo[3]: "RX_D3 / 0"
+  uo[4]: "RX_D4 / STALLED"
+  uo[5]: "RX_D5 / TX_EMPTY"
+  uo[6]: "RX_D6 / RX_VALID"
+  uo[7]: "RX_D7 / OVERRUN"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "PIN0 (UART TX or RX, I2C SDA)"
+  uio[1]: "PIN1 (WS2812 DIN, I2C SCL)"
+  uio[2]: "WR (in)"
+  uio[3]: "MODE0 (in)"
+  uio[4]: "MODE1 (in)"
+  uio[5]: "TX_TAKEN (out)"
+  uio[6]: "RX_VALID (out)"
+  uio[7]: "RUN (in)"
 
 # Do not change!
 yaml_version: 6
