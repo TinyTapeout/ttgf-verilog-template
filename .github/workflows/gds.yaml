@@ -4,18 +4,64 @@ on:
   push:
   workflow_dispatch:
 
-jobs: 
+jobs:
   gds:
     runs-on: ubuntu-24.04
     steps:
-      - name: checkout repo      
+      - name: checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
+
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttgf26c
         with:
           pdk: gf180mcuD
+
+      - name: Add artwork and regenerate OASIS
+        run: |
+          python3 -m venv "$RUNNER_TEMP/artwork"
+          "$RUNNER_TEMP/artwork/bin/pip" install --quiet gdstk pillow
+          "$RUNNER_TEMP/artwork/bin/python" src/siliart.py \
+            --chip tt_submission/tt_um_triple_t_devEclipse2.gds \
+            --out-gds tt_submission/tt_um_triple_t_devEclipse2.gds \
+            --offset-x 18.880  \
+            --offset-y 15.680
+          python3 - <<'PY'
+          import klayout.db as db
+
+          layout = db.Layout()
+          layout.read('tt_submission/tt_um_triple_t_devEclipse2.gds')
+          layout.set_property('TT_PDK', 'gf180mcuD')
+          layout.write('tt_submission/tt_um_triple_t_devEclipse2.oas')
+          PY
+
+      - name: Render GDS preview with artwork
+        env:
+          GDS_PATH: tt_submission/tt_um_triple_t_devEclipse2.gds
+        run: |
+          rm -f gds_render.png
+          ./tt/tt_tool.py --create-png --pdk gf180mcuD
+          test -s gds_render.png
+
+      - name: Publish GDS preview with artwork
+        uses: actions/upload-artifact@v7
+        with:
+          name: gds_render
+          overwrite: true
+          path: gds_render.png
+
+      - name: Publish corrected submission
+        uses: actions/upload-artifact@v7
+        with:
+          name: tt_submission
+          overwrite: true
+          path: |
+            src/*
+            docs/*
+            tt_submission/*
+            info.yaml
+            LICENSE
 
   precheck:
     needs: gds
@@ -23,6 +69,7 @@ jobs:
     steps:
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttgf26c
+
   gl_test:
     needs: gds
     runs-on: ubuntu-24.04

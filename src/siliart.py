@@ -4,6 +4,7 @@ import random
 import gdstk
 from PIL import Image, ImageDraw
 import textwrap
+from collections import defaultdict
 
 ART_LAYER = 46        # Metal4 drawing in gf180mcuD
 ART_DATATYPE = 0
@@ -179,6 +180,91 @@ ART_PLACEMENTS = [
 ]
 
 # ==============================================================================
+
+class M4KeepoutIndex:
+    """Fast 2D spatial hash for both existing chip Metal4 and already-placed art."""
+    def __init__(self, cell_size=25.0):
+        self.cell_size = cell_size
+        self.buckets = defaultdict(list)
+        self.chip_m4_boxes = []  # kept for preview PNG rendering
+
+    def _keys(self, l, b, r, t):
+        cs = self.cell_size
+        for bx in range(int(l // cs), int(r // cs) + 1):
+            for by in range(int(b // cs), int(t // cs) + 1):
+                yield (bx, by)
+
+    def add_box(self, l, b, r, t, pad=0.0):
+        box = (l - pad, b - pad, r + pad, t + pad)
+        for k in self._keys(*box):
+            self.buckets[k].append(box)
+
+    def add_rects(self, rects, pad=MIN_SPACE):
+        for l, b, r, t in rects:
+            self.add_box(l, b, r, t, pad=pad)
+
+    def load_chip_m4(self, chip_top_cell, offset_x, offset_y, clearance=0.65):
+        """Loads all Metal4 (PDN + signal routes) in art-local coordinates."""
+        for poly in chip_top_cell.get_polygons(layer=ART_LAYER, datatype=ART_DATATYPE):
+            (x0, y0), (x1, y1) = poly.bounding_box()
+            lx0, ly0 = x0 - offset_x, y0 - offset_y
+            lx1, ly1 = x1 - offset_x, y1 - offset_y
+            self.chip_m4_boxes.append((lx0, ly0, lx1, ly1))
+            self.add_box(lx0, ly0, lx1, ly1, pad=clearance)
+
+    def collides(self, rects):
+        for l, b, r, t in rects:
+            for k in self._keys(l, b, r, t):
+                for el, eb, er, et in self.buckets.get(k, ()):
+                    if l < er and r > el and b < et and t > eb:
+                        return True
+        return False
+
+
+def find_clear_placement(render_fn, start_col, col_span, target_y, keepout,
+                         total_cols=36, y_min=20.0, y_max=1050.0, y_step=8.0,
+                         max_attempts=40, label=''):
+    col_order = sorted(
+        range(0, max(1, total_cols - col_span + 1)),
+        key=lambda c: abs(c - start_col)
+    )
+
+    attempts = 0
+    for col in col_order:
+        max_steps = int(max(target_y - y_min, y_max - target_y) // y_step) + 1
+        y_candidates = [target_y]
+        for s in range(1, max_steps + 1):
+            if target_y + s * y_step <= y_max:
+                y_candidates.append(snap(target_y + s * y_step))
+            if target_y - s * y_step >= y_min:
+                y_candidates.append(snap(target_y - s * y_step))
+
+        for y in y_candidates:
+            if attempts >= max_attempts:
+                break
+            attempts += 1
+            try:
+                rects = render_fn(col, y)
+            except ValueError:
+                continue
+            if rects and not keepout.collides(rects):
+                if col != start_col or abs(y - target_y) > 1e-3:
+                    print(f'[MOVED] "{label}": col {start_col}->{col}, y {target_y:.1f}->{y:.1f}')
+                return rects
+        if attempts >= max_attempts:
+            break
+
+    try:
+        raw_rects = render_fn(start_col, target_y)
+    except ValueError:
+        print(f'[WARN] Could not render "{label}" at fallback position.')
+        return []
+
+    kept = [r for r in raw_rects if not keepout.collides([r])]
+    print(f'[FALLBACK] "{label}": kept {len(kept)}, skipped {len(raw_rects) - len(kept)} colliding pixels.')
+    return kept
+
+
 def nnw_keep_probability(col, y, total_cols=36, max_y=1100.0):
     """Returns acceptance probability in [0.15, 1.0], tapering down in the North-to-Northwest corner."""
     u = max(0.0, min(1.0, col / max(1, total_cols - 1)))  # 0 = West, 1 = East
@@ -252,7 +338,7 @@ def render_wrapped_west_passage(lines, start_col, ly, size_preset='69px', lines_
     return rects
 
 
-def place_random_quotes(shapes, quotes, total_cols=36, y_min=20.0, y_max=1100.0,
+def place_random_quotes(shapes, quotes, keepout, total_cols=36, y_min=20.0, y_max=1100.0,
                         wrap_width=40, lines_per_col=1, seed=1958):
     """
     Second-pass unique quote & long-sentence placer:
@@ -300,7 +386,8 @@ def place_random_quotes(shapes, quotes, total_cols=36, y_min=20.0, y_max=1100.0,
                     candidate_rects = render_wrapped_west_passage(
                         lines, start_col, ly, size_preset=size_preset, lines_per_col=lines_per_col
                     )
-                    check_no_overlap(candidate_rects, shapes, label=quote[:24])
+                    if keepout.collides(candidate_rects):
+                        continue
                 except ValueError:
                     continue
             else:
@@ -326,11 +413,13 @@ def place_random_quotes(shapes, quotes, total_cols=36, y_min=20.0, y_max=1100.0,
 
                 try:
                     candidate_rects = render_text_placement(quote, start_col, col_span, ly, size_preset, orientation=orient)
-                    check_no_overlap(candidate_rects, shapes, label=quote)
+                    if keepout.collides(candidate_rects):
+                        continue
                 except ValueError:
                     continue
 
             shapes.extend(candidate_rects)
+            keepout.add_rects(candidate_rects)
             placed_count += 1
             placed_this = True
             break
@@ -583,52 +672,49 @@ def check_no_overlap(new_rects, existing_rects, label=''):
             raise ValueError(f'Placement collision detected for "{label}"—adjust its local_y or start_col.')
 
 
-def build_geometry(assets_dir,seed=1958):
+def build_geometry(assets_dir, keepout, total_cols=36, y_min=20.0, y_max=1050.0, seed=1958):
     shapes = []
-    max_col = 35  # Full 36-column width of your 1440.32 um 4x6 die
 
+    # 1. Fixed Text (auto-relocates if blocked by Metal4)
     for text, start_col, col_span, ly, size_preset, orient in TEXT_PLACEMENTS:
-        max_col = max(max_col, start_col + col_span - 1)
-        new_rects = render_text_placement(text, start_col, col_span, ly, size_preset, orientation=orient)
-        check_no_overlap(new_rects, shapes, label=text)
-        shapes.extend(new_rects)
+        rects = find_clear_placement(
+            lambda c, y: render_text_placement(text, c, col_span, y, size_preset, orientation=orient),
+            start_col, col_span, ly, keepout,
+            total_cols=total_cols, y_min=y_min, y_max=y_max, y_step=6.0, label=text
+        )
+        if rects:
+            shapes.extend(rects)
+            keepout.add_rects(rects)
 
+    # 2. Fixed Art / Images (auto-relocates if blocked by Metal4)
     for fname, start_col, col_span, ly, h_px, size_preset, orient, use_dither, invert in ART_PLACEMENTS:
-        max_col = max(max_col, start_col + col_span - 1)
         img_path = assets_dir / fname
         if not img_path.exists():
             print(f'[WARN] Skipping missing image: {img_path}')
             continue
-        new_rects = render_art_placement(
-            img_path, start_col, col_span, ly, h_px, size_preset,
-            orientation=orient, use_dither=use_dither, invert=invert
+        rects = find_clear_placement(
+            lambda c, y: render_art_placement(
+                img_path, c, col_span, y, h_px, size_preset,
+                orientation=orient, use_dither=use_dither, invert=invert
+            ),
+            start_col, col_span, ly, keepout,
+            total_cols=total_cols, y_min=y_min, y_max=y_max, y_step=12.0, label=fname
         )
-        check_no_overlap(new_rects, shapes, label=fname)
-        shapes.extend(new_rects)
+        if rects:
+            shapes.extend(rects)
+            keepout.add_rects(rects)
 
-    # Pass 2: Randomly scatter quotes in remaining clear spaces (lower density in N-NW)
-    # if RANDOM_QUOTES:
-    #     place_random_quotes(
-    #         shapes,
-    #         RANDOM_QUOTES,
-    #         total_cols=max_col + 1,
-    #         wrap_width=40,
-    #         lines_per_col=2,   # 1 wrapped line per PDN track (set to 2 if you want tighter multi-track packing)
-    #         seed=seed,
-    #     )
+    # 3. Randomized Easter-Egg Quotes in remaining clear gaps
+    if RANDOM_QUOTES:
+        place_random_quotes(
+            shapes, RANDOM_QUOTES, keepout=keepout,
+            total_cols=total_cols, y_min=y_min, y_max=y_max,
+            wrap_width=40, lines_per_col=2, seed=seed,
+        )
 
-    if not shapes:
-        raise SystemExit('No geometry generated. Check your text placements or image paths.')
-
-    min_y = min(r[1] for r in shapes)
-    shift_y = snap(2.0 - min_y)
-    aligned = [rect(l, b + shift_y, r - l, t - b) for l, b, r, t in shapes]
-
-    num_cols = max_col + 1
-    macro_w = snap(num_cols * PDN_PITCH_X + PDN_STRAP_W)
-    macro_h = snap(max(r[3] for r in aligned) + 2.0)
-    return aligned, macro_w, macro_h, num_cols
-
+    macro_w = snap(total_cols * PDN_PITCH_X + PDN_STRAP_W)
+    macro_h = snap(y_max + 20.0)
+    return shapes, macro_w, macro_h, total_cols
 def write_m4_slotted_lef(lef_path, macro_name, width, height, num_cols, shapes):
     """
     Emits compact, localized OBS Metal4 rectangles ONLY around actual placed artwork/text
@@ -715,42 +801,33 @@ def render_preview_png(png_path, shapes, width, height, num_cols, px_per_um=32):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Metal4 PDN-aligned pre-PnR silicon art & text generator')
-    parser.add_argument('--name', default='silicon_art_macro_m4', help='Macro cell name')
+    parser = argparse.ArgumentParser(description='Post-PnR Metal4 silicon art & text stamper')
+    parser.add_argument('--chip', type=Path, required=True, help='Hardened chip GDS')
+    parser.add_argument('--out-gds', type=Path, required=True, help='Output merged GDS')
     parser.add_argument('--assets', type=Path, default=Path(__file__).resolve().parents[1] / 'src/art')
-    parser.add_argument('--out-dir', type=Path, default=Path('build_art'))
-    parser.add_argument('--pdn-offset-x', type=float, default=14.0,
-                        help='X coordinate of the first vertical Metal4 PDN strap in your floorplan (um)')
-    parser.add_argument('--px-per-um', type=int, default=32, help='Preview PNG resolution (32+ recommended for 69px)')
+    parser.add_argument('--offset-x', type=float, default=PDN_VOFFSET)
+    parser.add_argument('--offset-y', type=float, default=0.0)
+    parser.add_argument('--clearance', type=float, default=0.65)
+    parser.add_argument('--seed', type=int, default=1958)
     args = parser.parse_args()
 
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    shapes, macro_w, macro_h, num_cols = build_geometry(args.assets,1958)
+    chip_lib = gdstk.read_gds(args.chip)
+    top_cell = chip_lib.top_level()[0]
 
-    lib = gdstk.Library(unit=1e-6, precision=1e-9)
-    cell = lib.new_cell(args.name)
+    keepout = M4KeepoutIndex()
+    keepout.load_chip_m4(top_cell, args.offset_x, args.offset_y, clearance=args.clearance)
+
+    shapes, macro_w, macro_h, num_cols = build_geometry(args.assets, keepout, seed=args.seed)
+
     for l, b, r, t in shapes:
-        cell.add(gdstk.rectangle((l, b), (r, t), layer=ART_LAYER, datatype=ART_DATATYPE))
-    cell.add(gdstk.rectangle((0, 0), (macro_w, macro_h), layer=0, datatype=0))
+        top_cell.add(gdstk.rectangle(
+            (snap(l + args.offset_x), snap(b + args.offset_y)),
+            (snap(r + args.offset_x), snap(t + args.offset_y)),
+            layer=ART_LAYER, datatype=ART_DATATYPE,
+        ))
 
-    gds_path = args.out_dir / f'{args.name}.gds'
-    lib.write_gds(gds_path)
-
-    lef_path = args.out_dir / f'{args.name}.lef'
-    write_m4_slotted_lef(lef_path, args.name, macro_w, macro_h, num_cols, shapes)
-
-    png_path = args.out_dir / f'{args.name}_preview.png'
-    render_preview_png(png_path, shapes, macro_w, macro_h, num_cols, px_per_um=args.px_per_um)
-
-    total_metal_area = sum((r - l) * (t - b) for l, b, r, t in shapes)
-    avg_density = (total_metal_area / (macro_w * macro_h)) * 100.0
-
-    print(f'Generated Metal4 macro {args.name} ({macro_w:.3f} um x {macro_h:.3f} um | density: {avg_density:.1f}%):')
-    print(f'  GDS     : {gds_path}')
-    print(f'  LEF     : {lef_path}')
-    print(f'  Preview : {png_path}')
-    print(f'  Place in macro_placement.cfg at X = {args.pdn_offset_x:.3f} + k * {PDN_PITCH_X:.3f} (e.g., {args.pdn_offset_x:.3f} Y N)')
-
+    chip_lib.write_gds(args.out_gds)
+    print(f'Stamped {len(shapes)} Metal4 art rects -> {args.out_gds}')
 
 if __name__ == '__main__':
     main()
