@@ -25,7 +25,7 @@ PROJECT_SOURCES = \
 	main/alu/simulated/tritwise_2.v \
 	main/alu/simulated/tritwise_3.v \
 	main/collab/components/sram/macros/128x8dp_3v3r/saad_macros.v \
-	spudx.v
+	t3_harness.v
 	
 ifneq ($(GATES),yes)
 
