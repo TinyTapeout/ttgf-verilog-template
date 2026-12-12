@@ -234,35 +234,28 @@ clock_addr_wall u_wall (
     wire [7:0] ms0o0, ms0o1, ms1o0, ms1o1, ss0o0, ss0o1, ss1o0, ss1o1;
     wire spud_o_unused;
 
-    asic_harness u_harness (
-        .clk     (clk_div2),
-        .rst     (sys_rst_n),           // Active-low reset
-        .en      (ena && select_design),     // Low when harness is inactive (ui_in[0] == 0)
 
-        // TT Pin Mapping (adjust bit order per peer's spec)
-        .dmi     (uio_in),
-        .dmo     (spud_uio_out),
-        .doe     (spud_uio_oe),
-        .gpsmi_i (ui_in[6:1]),
-        .rx      (ui_in[7]),
-        .gpsmi_o (spud_uo_out[5:0]),
-        .tx      (spud_uo_out[6]),
-        .o       ({spud_o_unused, spud_uo_out[7]}),
+    t3_harness u_harness (
+        .clk     (clk_div2),
+        .rst_n   (sys_rst_n && select_design), // Held in reset when Triple-T is active (select_design == 0)
+        .ui_in   (ui_in),
+        .uo_out  (spud_uo_out),
+        .uio_in  (uio_in),
+        .uio_out (spud_uio_out),
+        .uio_oe  (spud_uio_oe),
 
         // T3 Handshake & Data Interface
-        .t3_ma   (spud_A),
-        .t3_mb   (spud_B),
-        .t3_mq   (harness_read),
-        .t3_mu   (t3_update),           // Slave handshake (T3 -> Harness)
-        .t3_mp   (spudx_update),        // Master handshake (Harness -> T3)
+        .t3_a    (spud_A),
+        .t3_b    (spud_B),
+        .t3_q    (harness_read),
+        .t3ps    (t3_update),                  // Slave handshake (T3 -> Harness)
+        .t3pm    (spudx_update),               // Master handshake (Harness -> T3)
 
-        // SRAM Access (Master)
         .ms0w0 (ms0w0), .ms0a0 (ms0a0), .ms0i0 (ms0i0), .ms0o0 (ms0o0),
         .ms0w1 (ms0w1), .ms0a1 (ms0a1), .ms0i1 (ms0i1), .ms0o1 (ms0o1),
         .ms1w0 (ms1w0), .ms1a0 (ms1a0), .ms1i0 (ms1i0), .ms1o0 (ms1o0),
         .ms1w1 (ms1w1), .ms1a1 (ms1a1), .ms1i1 (ms1i1), .ms1o1 (ms1o1),
 
-        // SRAM Access (Secondary)
         .ss0w0 (ss0w0), .ss0a0 (ss0a0), .ss0i0 (ss0i0), .ss0o0 (ss0o0),
         .ss0w1 (ss0w1), .ss0a1 (ss0a1), .ss0i1 (ss0i1), .ss0o1 (ss0o1),
         .ss1w0 (ss1w0), .ss1a0 (ss1a0), .ss1i0 (ss1i0), .ss1o0 (ss1o0),
