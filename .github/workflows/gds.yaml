@@ -8,10 +8,13 @@ jobs:
   gds:
     runs-on: ubuntu-24.04
     steps:
-      - name: checkout repo
+      - name: Checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
+
+      - name: Generate SRAM Metal4 routing obstructions
+        run: python3 .github/scripts/sram_routing_obstructions.py
 
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttgf26c
@@ -22,11 +25,11 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/artwork"
           "$RUNNER_TEMP/artwork/bin/pip" install --quiet gdstk pillow
-          "$RUNNER_TEMP/artwork/bin/python" src/siliart.py \
+          "$RUNNER_TEMP/artwork/bin/python" scripts/siliart.py \
             --chip tt_submission/tt_um_triple_t_devEclipse2.gds \
             --out-gds tt_submission/tt_um_triple_t_devEclipse2.gds \
-            --offset-x 18.880  \
-            --offset-y 15.680
+            --offset-x 16.320 \
+            --offset-y 0.0
           python3 - <<'PY'
           import klayout.db as db
 
@@ -66,6 +69,8 @@ jobs:
   precheck:
     needs: gds
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttgf26c
@@ -73,8 +78,10 @@ jobs:
   gl_test:
     needs: gds
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - name: checkout repo
+      - name: Checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
@@ -86,7 +93,7 @@ jobs:
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
-      pages: write      # to deploy to Pages
-      id-token: write   # to verify the deployment originates from an appropriate source
+      pages: write
+      id-token: write
     steps:
       - uses: TinyTapeout/tt-gds-action/viewer@ttgf26c
