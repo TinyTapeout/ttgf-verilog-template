@@ -126,7 +126,8 @@
   },
   "ROUTING_OBSTRUCTIONS": [
     "Metal2 1018 409.5 1280 411.5",
-    "Metal2 1018 918.5 1280 920.6"
+    "Metal2 1018 918.5 1280 920.6",
+    "Metal4 1271.5 874.0 1274.0 876.5"
   ],
   "PDN_MACRO_CONNECTIONS": [
   "u_sram_.* VPWR VGND vdd vss"
