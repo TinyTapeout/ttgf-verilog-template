@@ -13,11 +13,11 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 55,
+  "PL_TARGET_DENSITY_PCT": 50,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 30,
+  "CLOCK_PERIOD": 25,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.02,
@@ -126,7 +126,7 @@
   },
   "ROUTING_OBSTRUCTIONS": [
     "Metal2 1018 409.5 1280 411.5",
-    "Metal2 1018 922.5 1280 924.5"
+    "Metal2 1018 918.5 1280 920.6"
   ],
   "PDN_MACRO_CONNECTIONS": [
   "u_sram_.* VPWR VGND vdd vss"
